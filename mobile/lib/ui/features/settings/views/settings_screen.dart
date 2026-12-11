@@ -339,27 +339,69 @@ class _SettingsScreenState extends State<SettingsScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  if (openaiReady)
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: GestureDetector(
+                  Row(
+                    children: [
+                      GestureDetector(
                         onTap: () => setState(() {
-                          _llmBaseCtrl.text = _openaiBaseCtrl.text;
-                          _llmKeyCtrl.text = _openaiKeyCtrl.text;
+                          _llmBaseCtrl.text = 'https://api.deepseek.com/v1';
+                          _llmModelCtrl.text = 'deepseek-chat';
                         }),
-                        child: const Padding(
-                          padding: EdgeInsets.only(bottom: 8),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: _llmBaseCtrl.text.contains('deepseek')
+                                ? EchoColors.islandSurface
+                                : EchoColors.surfaceSubtle,
+                            borderRadius: BorderRadius.circular(
+                              EchoMetrics.radiusPill,
+                            ),
+                          ),
                           child: Text(
-                            '同上方 OpenAI 配置',
+                            'DeepSeek 预设',
                             style: TextStyle(
-                              fontSize: 12.5,
+                              fontSize: 12,
                               fontWeight: FontWeight.w600,
-                              color: EchoColors.text,
+                              color: _llmBaseCtrl.text.contains('deepseek')
+                                  ? EchoColors.islandText
+                                  : EchoColors.text,
                             ),
                           ),
                         ),
                       ),
-                    ),
+                      const SizedBox(width: 8),
+                      if (openaiReady)
+                        GestureDetector(
+                          onTap: () => setState(() {
+                            _llmBaseCtrl.text = _openaiBaseCtrl.text;
+                            _llmKeyCtrl.text = _openaiKeyCtrl.text;
+                          }),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: EchoColors.surfaceSubtle,
+                              borderRadius: BorderRadius.circular(
+                                EchoMetrics.radiusPill,
+                              ),
+                            ),
+                            child: const Text(
+                              '同上方 OpenAI',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: EchoColors.text,
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
                   _Field(
                     label: '接口地址',
                     controller: _llmBaseCtrl,

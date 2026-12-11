@@ -296,11 +296,10 @@ class AppController extends ChangeNotifier {
     }
   }
 
-  Future<void> summarizeRecording(
+  Future<LlmSummaryResult> summarizeRecording(
     String recordingId,
     SummaryTemplate template,
   ) async {
-    if (_summarizingIds.contains(recordingId)) return;
     final rec = findRecording(recordingId) ?? await repository.getById(recordingId);
     if (rec == null) throw StateError('未找到该录音');
 
@@ -314,10 +313,11 @@ class AppController extends ChangeNotifier {
       );
       await repository.saveSummary(
         recordingId,
-        summary: result,
+        summary: result.content,
         templateName: template.label,
       );
       await refreshRecordings();
+      return result;
     } finally {
       _summarizingIds.remove(recordingId);
       notifyListeners();

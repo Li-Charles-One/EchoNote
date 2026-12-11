@@ -102,8 +102,14 @@ class _DetailScreenState extends State<DetailScreen> {
       return;
     }
     try {
-      await widget.controller.summarizeRecording(rec.id, _selectedTemplate);
-      _showToast('${_selectedTemplate.label}已生成');
+      final res = await widget.controller.summarizeRecording(
+        rec.id,
+        _selectedTemplate,
+      );
+      final cacheTag = res.hasCacheHit
+          ? ' · 命中缓存 ${res.cacheHitTokens} tokens'
+          : '';
+      _showToast('${_selectedTemplate.label}已生成$cacheTag');
     } catch (e) {
       _showToast(e.toString());
     }
