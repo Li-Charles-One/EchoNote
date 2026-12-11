@@ -44,7 +44,9 @@
 .
 ├── DESIGN.md                 # Obsidian Island 视觉与交互设计规范（Contract v1）
 ├── design-refs/              # 视觉基准概念参考图
-├── docs/screenshots/         # 真机/模拟器实测界面截图
+├── docs/
+│   ├── screenshots/          # 真机/模拟器实测界面截图
+│   └── wiki/                 # 开发 Wiki（架构、AI 引擎与缓存、路线图、安全红线）
 └── mobile/                   # Flutter 跨平台客户端 (Android & iOS)
     ├── android/              # 原生 Kotlin 前台麦克风保活服务与权限配置
     ├── ios/                  # iOS 后台音频与麦克风权限配置
@@ -58,6 +60,15 @@
     │       └── features/     # library / recording / detail / settings 四大界面
     └── test/                 # WAV 拼接、多格式导出与胶囊组件自动化测试
 ```
+
+## 开发 Wiki
+
+完整的系统架构、插件化 ASR / 前缀缓存原理、演进路线图与零密钥发版审计规范详见 [docs/wiki/README.md](docs/wiki/README.md)：
+
+- [架构与模块设计](docs/wiki/architecture.md)
+- [AI 引擎与缓存设计](docs/wiki/ai-providers-and-caching.md)
+- [目标与演进路线图](docs/wiki/roadmap.md)
+- [开发、构建与安全红线](docs/wiki/development-and-security.md)
 
 ## 快速构建
 

@@ -14,6 +14,9 @@ Thumbs.db
 *.jks
 *.keystore
 
+# Local agent memory (synced locally via Syncthing, never push to public repo)
+.agent-memory/
+
 # Local scratch & rejected design iterations
 design-refs/_v1_rejected/
 design-refs/_v2_nano_pro/
