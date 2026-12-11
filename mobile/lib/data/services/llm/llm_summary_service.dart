@@ -19,13 +19,14 @@ class LlmSummaryResult {
   bool get hasCacheHit => cacheHitTokens > 0;
 }
 
-/// OpenAI-compatible LLM summarization client optimized for DeepSeek
-/// Automatic Context / Prefix Caching (90% input discount on repeated prefixes).
+/// OpenAI-compatible LLM summarization client optimized for Automatic Context /
+/// Prefix Caching (DeepSeek `prompt_cache_hit_tokens` and Xiaomi MiMo / OpenAI
+/// `prompt_tokens_details.cached_tokens`).
 ///
 /// Message ordering strictly puts immutable content FIRST:
 ///   1. Constant system prompt
 ///   2. Immutable transcript block (identical byte-for-byte across templates)
-///   3. Dynamic tail message (bookmarks + chosen template instruction)
+///   3. Dynamic tail suffix (bookmarks + chosen template instruction)
 class LlmSummaryService {
   LlmSummaryService({http.Client? client}) : _client = client ?? http.Client();
 
@@ -58,8 +59,14 @@ class LlmSummaryService {
         ? baseUrl
         : '$baseUrl/chat/completions';
 
-    // Message 1: strictly immutable prefix for this recording -> maximizes DeepSeek prefix cache hits
-    final transcriptPrefix = StringBuffer()
+    // Message 0 (system): strictly immutable prefix (instructions + full transcript).
+    // Placing the transcript inside `system` guarantees message-boundary prefix
+    // cache hits across Xiaomi MiMo (`prompt_tokens_details.cached_tokens`),
+    // DeepSeek (`prompt_cache_hit_tokens`), and OpenAI — hitting up to ~99% cache
+    // when switching templates or regenerating after adding bookmarks.
+    final systemWithTranscript = StringBuffer(_systemPrompt)
+      ..writeln()
+      ..writeln()
       ..writeln('录音标题：${recording.title}')
       ..writeln('以下是带时间戳的完整转写原文：');
     for (final utt in recording.utterances) {
@@ -67,10 +74,10 @@ class LlmSummaryService {
       final spk = utt.speakerId != null
           ? '${recording.displaySpeakerName(utt.speakerId)}：'
           : '';
-      transcriptPrefix.writeln('[$ts] $spk${utt.text}');
+      systemWithTranscript.writeln('[$ts] $spk${utt.text}');
     }
 
-    // Message 2: compact dynamic suffix (template + bookmarks)
+    // Message 1 (user): compact dynamic suffix (bookmarks + selected template).
     final dynamicTask = StringBuffer();
     if (recording.bookmarks.isNotEmpty) {
       dynamicTask.writeln('用户标记的重点时刻：');
@@ -90,29 +97,27 @@ class LlmSummaryService {
           headers: {
             'Content-Type': 'application/json',
             'Authorization': 'Bearer $apiKey',
+            if (baseUrl.contains('xiaomimimo')) 'api-key': apiKey,
           },
           body: jsonEncode({
             'model': model,
             'temperature': 0.3,
             'messages': [
-              {'role': 'system', 'content': _systemPrompt},
-              {
-                'role': 'user',
-                'content':
-                    '${transcriptPrefix.toString()}\n---\n${dynamicTask.toString()}',
-              },
+              {'role': 'system', 'content': systemWithTranscript.toString()},
+              {'role': 'user', 'content': dynamicTask.toString()},
             ],
           }),
         )
         .timeout(const Duration(seconds: 120));
 
+    final bodyText = utf8.decode(resp.bodyBytes, allowMalformed: true);
     if (resp.statusCode >= 400) {
       throw StateError(
-        'AI 纪要生成失败（HTTP ${resp.statusCode}）：${resp.body.length > 220 ? resp.body.substring(0, 220) : resp.body}',
+        'AI 纪要生成失败（HTTP ${resp.statusCode}）：${bodyText.length > 220 ? bodyText.substring(0, 220) : bodyText}',
       );
     }
 
-    final decoded = jsonDecode(resp.body) as Map<String, dynamic>;
+    final decoded = jsonDecode(bodyText) as Map<String, dynamic>;
     final choices = decoded['choices'] as List?;
     if (choices == null || choices.isEmpty) {
       throw StateError('模型返回内容为空');
@@ -133,8 +138,10 @@ class LlmSummaryService {
         (usage?['prompt_cache_hit_tokens'] as num?)?.toInt() ??
         (promptDetails?['cached_tokens'] as num?)?.toInt() ??
         0;
+    final promptTokens = (usage?['prompt_tokens'] as num?)?.toInt() ?? 0;
     final missTokens =
-        (usage?['prompt_cache_miss_tokens'] as num?)?.toInt() ?? 0;
+        (usage?['prompt_cache_miss_tokens'] as num?)?.toInt() ??
+        (promptTokens > hitTokens ? promptTokens - hitTokens : 0);
 
     return LlmSummaryResult(
       content: content,

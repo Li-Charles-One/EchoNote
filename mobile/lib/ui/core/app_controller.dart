@@ -5,6 +5,7 @@ import '../../data/repositories/recording_repository.dart';
 import '../../data/services/api_connectivity_service.dart';
 import '../../data/services/asr/asr_provider.dart';
 import '../../data/services/asr/doubao_asr_provider.dart';
+import '../../data/services/asr/mimo_asr_provider.dart';
 import '../../data/services/asr/openai_asr_provider.dart';
 import '../../data/services/export_service.dart';
 import '../../data/services/foreground_service.dart';
@@ -32,6 +33,7 @@ class AppController extends ChangeNotifier {
     ForegroundRecordingService? foregroundService,
     ApiConnectivityService? connectivityService,
     DoubaoAsrProvider? doubaoAsr,
+    MimoAsrProvider? mimoAsr,
     OpenAiAsrProvider? openAiAsr,
     LlmSummaryService? llmService,
     ExportService? exportService,
@@ -39,6 +41,7 @@ class AppController extends ChangeNotifier {
        foregroundService = foregroundService ?? ForegroundRecordingService(),
        connectivityService = connectivityService ?? ApiConnectivityService(),
        _doubaoAsr = doubaoAsr ?? DoubaoAsrProvider(),
+       _mimoAsr = mimoAsr ?? MimoAsrProvider(),
        _openAiAsr = openAiAsr ?? OpenAiAsrProvider(),
        _llmService = llmService ?? LlmSummaryService(),
        _exportService = exportService ?? ExportService() {
@@ -57,6 +60,7 @@ class AppController extends ChangeNotifier {
   final ApiConnectivityService connectivityService;
   final SettingsService _settingsService;
   final DoubaoAsrProvider _doubaoAsr;
+  final MimoAsrProvider _mimoAsr;
   final OpenAiAsrProvider _openAiAsr;
   final LlmSummaryService _llmService;
   final ExportService _exportService;
@@ -233,6 +237,7 @@ class AppController extends ChangeNotifier {
 
   AsrProvider get activeAsrProvider => switch (_settings.asrProvider) {
     AsrProviderType.doubao => _doubaoAsr,
+    AsrProviderType.mimo => _mimoAsr,
     AsrProviderType.openaiCompatible => _openAiAsr,
   };
 

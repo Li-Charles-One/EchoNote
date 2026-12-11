@@ -85,7 +85,10 @@ class ApiConnectivityService {
       final resp = await _client
           .get(
             Uri.parse('$cleanUrl/models'),
-            headers: {'Authorization': 'Bearer $key'},
+            headers: {
+              'Authorization': 'Bearer $key',
+              if (cleanUrl.contains('xiaomimimo')) 'api-key': key,
+            },
           )
           .timeout(const Duration(seconds: 15));
 
@@ -123,10 +126,15 @@ class ApiConnectivityService {
     }
     return switch (settings.asrProvider) {
       AsrProviderType.doubao => testDoubaoAsr(settings.doubaoApiKey),
+      AsrProviderType.mimo => testOpenAiCompatible(
+        baseUrl: settings.mimoBaseUrl,
+        apiKey: settings.mimoApiKey,
+        label: '小米 MiMo',
+      ),
       AsrProviderType.openaiCompatible => testOpenAiCompatible(
         baseUrl: settings.openaiAsrBaseUrl,
         apiKey: settings.openaiAsrApiKey,
-        label: 'OpenAI 兼容转写接口',
+        label: 'OpenAI 兼容接口',
       ),
     };
   }

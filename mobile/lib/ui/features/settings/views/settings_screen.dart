@@ -9,7 +9,7 @@ import '../../../core/app_controller.dart';
 import '../../../core/design_tokens.dart';
 
 /// Ultra-clean, self-explanatory Settings screen strictly separating:
-/// 1) External Cloud APIs (Doubao 2.0 / OpenAI-compatible + live connection test)
+/// 1) External Cloud APIs (Doubao 2.0 / Xiaomi MiMo / OpenAI-compatible + live test)
 /// 2) On-Device Local Models (completely isolated, zero network)
 /// 3) Recording & Background Protection
 class SettingsScreen extends StatefulWidget {
@@ -24,6 +24,9 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> {
   late AppSettings _draft;
   late final TextEditingController _doubaoKeyCtrl;
+  late final TextEditingController _mimoBaseCtrl;
+  late final TextEditingController _mimoKeyCtrl;
+  late final TextEditingController _mimoModelCtrl;
   late final TextEditingController _openaiBaseCtrl;
   late final TextEditingController _openaiKeyCtrl;
   late final TextEditingController _openaiModelCtrl;
@@ -43,6 +46,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
     super.initState();
     _draft = widget.controller.settings;
     _doubaoKeyCtrl = TextEditingController(text: _draft.doubaoApiKey);
+    _mimoBaseCtrl = TextEditingController(text: _draft.mimoBaseUrl);
+    _mimoKeyCtrl = TextEditingController(text: _draft.mimoApiKey);
+    _mimoModelCtrl = TextEditingController(text: _draft.mimoAsrModel);
     _openaiBaseCtrl = TextEditingController(text: _draft.openaiAsrBaseUrl);
     _openaiKeyCtrl = TextEditingController(text: _draft.openaiAsrApiKey);
     _openaiModelCtrl = TextEditingController(text: _draft.openaiAsrModel);
@@ -61,6 +67,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   void dispose() {
     _doubaoKeyCtrl.dispose();
+    _mimoBaseCtrl.dispose();
+    _mimoKeyCtrl.dispose();
+    _mimoModelCtrl.dispose();
     _openaiBaseCtrl.dispose();
     _openaiKeyCtrl.dispose();
     _openaiModelCtrl.dispose();
@@ -72,6 +81,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   AppSettings _collectDraft() => _draft.copyWith(
     doubaoApiKey: _doubaoKeyCtrl.text.trim(),
+    mimoBaseUrl: _mimoBaseCtrl.text.trim(),
+    mimoApiKey: _mimoKeyCtrl.text.trim(),
+    mimoAsrModel: _mimoModelCtrl.text.trim(),
     openaiAsrBaseUrl: _openaiBaseCtrl.text.trim(),
     openaiAsrApiKey: _openaiKeyCtrl.text.trim(),
     openaiAsrModel: _openaiModelCtrl.text.trim(),
@@ -135,6 +147,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget build(BuildContext context) {
     final isCloud = _draft.transcriptionMode == TranscriptionMode.cloudApi;
     final doubaoReady = _doubaoKeyCtrl.text.trim().isNotEmpty;
+    final mimoReady = _mimoKeyCtrl.text.trim().isNotEmpty;
     final openaiReady = _openaiKeyCtrl.text.trim().isNotEmpty;
     final llmReady = _llmKeyCtrl.text.trim().isNotEmpty;
 
@@ -234,10 +247,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           }),
                         ),
                       ),
-                      const SizedBox(width: 10),
+                      const SizedBox(width: 8),
                       Expanded(
                         child: _ProviderPill(
-                          label: 'OpenAI 兼容',
+                          label: '小米 MiMo',
+                          ready: mimoReady,
+                          selected: _draft.asrProvider == AsrProviderType.mimo,
+                          onTap: () => setState(() {
+                            _draft = _draft.copyWith(
+                              asrProvider: AsrProviderType.mimo,
+                            );
+                            _asrTestResult = null;
+                          }),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: _ProviderPill(
+                          label: 'OpenAI',
                           ready: openaiReady,
                           selected: _draft.asrProvider ==
                               AsrProviderType.openaiCompatible,
@@ -294,6 +321,49 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         ),
                       ],
                     ),
+                  ] else if (_draft.asrProvider == AsrProviderType.mimo) ...[
+                    Row(
+                      children: [
+                        const Text('线路', style: EchoTextStyles.body),
+                        const Spacer(),
+                        _MiniChoiceRow<String>(
+                          value: _mimoBaseCtrl.text.contains('token-plan-cn')
+                              ? 'cn'
+                              : 'official',
+                          options: const [
+                            ('official', '官方'),
+                            ('cn', 'CN 套餐'),
+                          ],
+                          onChanged: (v) => setState(() {
+                            _mimoBaseCtrl.text = v == 'cn'
+                                ? 'https://token-plan-cn.xiaomimimo.com/v1'
+                                : 'https://api.xiaomimimo.com/v1';
+                            _asrTestResult = null;
+                          }),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    _Field(
+                      label: '接口地址',
+                      controller: _mimoBaseCtrl,
+                      hint: 'https://api.xiaomimimo.com/v1',
+                      onChanged: (_) => setState(() {}),
+                    ),
+                    const SizedBox(height: 12),
+                    _Field(
+                      label: 'API Key',
+                      controller: _mimoKeyCtrl,
+                      hint: 'MIMO_API_KEY',
+                      obscure: _obscureKeys,
+                      onChanged: (_) => setState(() {}),
+                    ),
+                    const SizedBox(height: 12),
+                    _Field(
+                      label: '模型',
+                      controller: _mimoModelCtrl,
+                      hint: 'mimo-v2.5-asr',
+                    ),
                   ] else ...[
                     _Field(
                       label: '接口地址',
@@ -339,65 +409,60 @@ class _SettingsScreenState extends State<SettingsScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
                     children: [
-                      GestureDetector(
+                      _PresetChip(
+                        label: 'DeepSeek',
+                        active: _llmBaseCtrl.text.contains('deepseek'),
                         onTap: () => setState(() {
                           _llmBaseCtrl.text = 'https://api.deepseek.com/v1';
                           _llmModelCtrl.text = 'deepseek-chat';
+                          _llmTestResult = null;
                         }),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 5,
-                          ),
-                          decoration: BoxDecoration(
-                            color: _llmBaseCtrl.text.contains('deepseek')
-                                ? EchoColors.islandSurface
-                                : EchoColors.surfaceSubtle,
-                            borderRadius: BorderRadius.circular(
-                              EchoMetrics.radiusPill,
-                            ),
-                          ),
-                          child: Text(
-                            'DeepSeek 预设',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              color: _llmBaseCtrl.text.contains('deepseek')
-                                  ? EchoColors.islandText
-                                  : EchoColors.text,
-                            ),
-                          ),
-                        ),
                       ),
-                      const SizedBox(width: 8),
+                      _PresetChip(
+                        label: mimoReady ? 'MiMo Flash · 同Key' : 'MiMo Flash',
+                        active: _llmBaseCtrl.text.contains('xiaomimimo') &&
+                            _llmModelCtrl.text.contains('flash'),
+                        onTap: () => setState(() {
+                          final mimoUrl = _mimoBaseCtrl.text.trim();
+                          _llmBaseCtrl.text = mimoUrl.isNotEmpty
+                              ? mimoUrl
+                              : 'https://api.xiaomimimo.com/v1';
+                          if (mimoReady) {
+                            _llmKeyCtrl.text = _mimoKeyCtrl.text.trim();
+                          }
+                          _llmModelCtrl.text = 'mimo-v2.6-flash';
+                          _llmTestResult = null;
+                        }),
+                      ),
+                      _PresetChip(
+                        label: 'MiMo Pro',
+                        active: _llmBaseCtrl.text.contains('xiaomimimo') &&
+                            _llmModelCtrl.text.contains('pro'),
+                        onTap: () => setState(() {
+                          final mimoUrl = _mimoBaseCtrl.text.trim();
+                          _llmBaseCtrl.text = mimoUrl.isNotEmpty
+                              ? mimoUrl
+                              : 'https://api.xiaomimimo.com/v1';
+                          if (mimoReady) {
+                            _llmKeyCtrl.text = _mimoKeyCtrl.text.trim();
+                          }
+                          _llmModelCtrl.text = 'mimo-v2.6-pro';
+                          _llmTestResult = null;
+                        }),
+                      ),
                       if (openaiReady)
-                        GestureDetector(
+                        _PresetChip(
+                          label: '同上方 OpenAI',
+                          active: false,
                           onTap: () => setState(() {
-                            _llmBaseCtrl.text = _openaiBaseCtrl.text;
-                            _llmKeyCtrl.text = _openaiKeyCtrl.text;
+                            _llmBaseCtrl.text = _openaiBaseCtrl.text.trim();
+                            _llmKeyCtrl.text = _openaiKeyCtrl.text.trim();
+                            _llmTestResult = null;
                           }),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 5,
-                            ),
-                            decoration: BoxDecoration(
-                              color: EchoColors.surfaceSubtle,
-                              borderRadius: BorderRadius.circular(
-                                EchoMetrics.radiusPill,
-                              ),
-                            ),
-                            child: const Text(
-                              '同上方 OpenAI',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: EchoColors.text,
-                              ),
-                            ),
-                          ),
                         ),
                     ],
                   ),
@@ -405,7 +470,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   _Field(
                     label: '接口地址',
                     controller: _llmBaseCtrl,
-                    hint: 'https://api.openai.com/v1',
+                    hint: 'https://api.deepseek.com/v1',
+                    onChanged: (_) => setState(() {}),
                   ),
                   const SizedBox(height: 12),
                   _Field(
@@ -419,7 +485,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   _Field(
                     label: '模型',
                     controller: _llmModelCtrl,
-                    hint: 'gpt-4o-mini / deepseek-chat',
+                    hint: 'deepseek-chat / mimo-v2.6-flash',
+                    onChanged: (_) => setState(() {}),
                   ),
                   const SizedBox(height: 14),
                   _TestRow(
@@ -658,16 +725,54 @@ class _ProviderPill extends StatelessWidget {
                 shape: BoxShape.circle,
               ),
             ),
-            const SizedBox(width: 6),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 13.5,
-                fontWeight: FontWeight.w600,
-                color: selected ? EchoColors.islandText : EchoColors.text,
+            const SizedBox(width: 5),
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: selected ? EchoColors.islandText : EchoColors.text,
+                ),
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PresetChip extends StatelessWidget {
+  const _PresetChip({
+    required this.label,
+    required this.active,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool active;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        decoration: BoxDecoration(
+          color: active ? EchoColors.islandSurface : EchoColors.surfaceSubtle,
+          borderRadius: BorderRadius.circular(EchoMetrics.radiusPill),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: active ? EchoColors.islandText : EchoColors.text,
+          ),
         ),
       ),
     );

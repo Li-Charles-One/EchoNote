@@ -1,13 +1,19 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:echonote/data/services/asr/mimo_asr_provider.dart';
 import 'package:echonote/data/services/export_service.dart';
+import 'package:echonote/data/services/llm/llm_summary_service.dart';
 import 'package:echonote/data/services/wav_merger.dart';
+import 'package:echonote/domain/models/app_settings.dart';
 import 'package:echonote/domain/models/recording.dart';
 import 'package:echonote/ui/core/design_tokens.dart';
 import 'package:echonote/ui/core/island_widgets.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 
 Uint8List _buildTestPcmWav({int durationMs = 1000, int sampleRate = 16000}) {
   final byteRate = sampleRate * 2; // 16-bit mono
@@ -163,6 +169,168 @@ void main() {
       await tester.tap(find.text('打点'));
       await tester.pumpAndSettle();
       expect(tapped, isTrue);
+    });
+  });
+
+  group('MiMo ASR & Prefix-Cached LLM', () {
+    test('MimoAsrProvider sends pure input_audio part and splits sentences with proportional timing', () async {
+      final dir = await Directory.systemTemp.createTemp('echonote_mimo_test_');
+      try {
+        final wavFile = File('${dir.path}/seg_0001.wav');
+        await wavFile.writeAsBytes(_buildTestPcmWav(durationMs: 6000));
+
+        Map<String, dynamic>? capturedBody;
+        Map<String, String>? capturedHeaders;
+        final mockClient = MockClient((req) async {
+          capturedHeaders = req.headers;
+          capturedBody = jsonDecode(req.body) as Map<String, dynamic>;
+          return http.Response.bytes(
+            utf8.encode(
+              jsonEncode({
+                'choices': [
+                  {
+                    'message': {'content': '第一句话。第二句话！'},
+                  },
+                ],
+              }),
+            ),
+            200,
+          );
+        });
+
+        final now = DateTime(2026, 12, 11);
+        final rec = Recording(
+          id: 'r1',
+          title: 'MiMo 测试',
+          createdAt: now,
+          updatedAt: now,
+          durationMs: 6000,
+          format: RecordingFormat.wav16k,
+          status: RecordingStatus.transcribed,
+          segmentCount: 1,
+          segments: [
+            AudioSegment(
+              id: 's1',
+              recordingId: 'r1',
+              index: 0,
+              filePath: wavFile.path,
+              durationMs: 6000,
+              fileSizeBytes: wavFile.lengthSync(),
+              createdAt: now,
+            ),
+          ],
+        );
+
+        final provider = MimoAsrProvider(client: mockClient);
+        final out = await provider.transcribe(
+          recording: rec,
+          settings: const AppSettings(
+            asrProvider: AsrProviderType.mimo,
+            mimoBaseUrl: 'https://api.xiaomimimo.com/v1',
+            mimoApiKey: 'test-key',
+            mimoAsrModel: 'mimo-v2.5-asr',
+          ),
+        );
+
+        // Wire contract: single input_audio part, zero text parts
+        final messages = capturedBody!['messages'] as List;
+        final content = (messages.first as Map)['content'] as List;
+        expect(content.length, 1);
+        expect((content.first as Map)['type'], 'input_audio');
+        expect(capturedHeaders!['api-key'], 'test-key');
+
+        // Proportional timing across 2 equal-length sentences over 6000ms
+        expect(out.length, 2);
+        expect(out[0].text, '第一句话。');
+        expect(out[0].startMs, 0);
+        expect(out[0].endMs, 3000);
+        expect(out[1].text, '第二句话！');
+        expect(out[1].startMs, 3000);
+        expect(out[1].endMs, 6000);
+      } finally {
+        await dir.delete(recursive: true);
+      }
+    });
+
+    test('LlmSummaryService keeps immutable transcript in system message and parses MiMo cached_tokens', () async {
+      final capturedMessages = <List<dynamic>>[];
+      final mockClient = MockClient((req) async {
+        final body = jsonDecode(req.body) as Map<String, dynamic>;
+        capturedMessages.add(body['messages'] as List<dynamic>);
+        final isSecond = capturedMessages.length > 1;
+        return http.Response.bytes(
+          utf8.encode(
+            jsonEncode({
+              'choices': [
+                {
+                  'message': {'content': '- 要点 [00:12]'},
+                },
+              ],
+              'usage': {
+                'prompt_tokens': 2500,
+                'prompt_tokens_details': {
+                  'cached_tokens': isSecond ? 2432 : 0,
+                },
+              },
+            }),
+          ),
+          200,
+        );
+      });
+
+      final now = DateTime(2026, 12, 11);
+      final rec = Recording(
+        id: 'r2',
+        title: '缓存测试',
+        createdAt: now,
+        updatedAt: now,
+        durationMs: 60000,
+        format: RecordingFormat.wav16k,
+        status: RecordingStatus.transcribed,
+        segmentCount: 1,
+        utterances: const [
+          TranscriptUtterance(
+            id: 'u1',
+            recordingId: 'r2',
+            index: 0,
+            startMs: 12000,
+            endMs: 20000,
+            speakerId: 'S1',
+            text: '保持系统消息完全一致以最大化前缀缓存命中。',
+          ),
+        ],
+      );
+
+      const settings = AppSettings(
+        llmBaseUrl: 'https://api.xiaomimimo.com/v1',
+        llmApiKey: 'test-key',
+        llmModel: 'mimo-v2.6-flash',
+      );
+
+      final svc = LlmSummaryService(client: mockClient);
+      final r1 = await svc.generateSummary(
+        recording: rec,
+        template: SummaryTemplate.meeting,
+        settings: settings,
+      );
+      final r2 = await svc.generateSummary(
+        recording: rec,
+        template: SummaryTemplate.brief,
+        settings: settings,
+      );
+
+      // Byte-for-byte identical system message across different templates
+      expect(
+        (capturedMessages[0][0] as Map)['content'],
+        equals((capturedMessages[1][0] as Map)['content']),
+      );
+      expect((capturedMessages[0][0] as Map)['role'], 'system');
+      expect((capturedMessages[0][1] as Map)['role'], 'user');
+      expect(r1.cacheHitTokens, 0);
+      expect(r1.cacheMissTokens, 2500);
+      expect(r2.hasCacheHit, isTrue);
+      expect(r2.cacheHitTokens, 2432);
+      expect(r2.cacheMissTokens, 68);
     });
   });
 }

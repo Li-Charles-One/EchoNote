@@ -14,6 +14,8 @@ class SettingsService {
   static const _kAsrProvider = 'asr_provider';
   static const _kDoubaoLanguage = 'doubao_language';
   static const _kEnableSpeakers = 'enable_speakers';
+  static const _kMimoBaseUrl = 'mimo_base_url';
+  static const _kMimoAsrModel = 'mimo_asr_model';
   static const _kOpenaiAsrBaseUrl = 'openai_asr_base_url';
   static const _kOpenaiAsrModel = 'openai_asr_model';
   static const _kLlmBaseUrl = 'llm_base_url';
@@ -23,6 +25,7 @@ class SettingsService {
   static const _kSyncServerUrl = 'sync_server_url';
 
   static const _kSecDoubaoKey = 'sec_doubao_api_key';
+  static const _kSecMimoKey = 'sec_mimo_api_key';
   static const _kSecOpenaiAsrKey = 'sec_openai_asr_api_key';
   static const _kSecLlmKey = 'sec_llm_api_key';
   static const _kSecSyncToken = 'sec_sync_token';
@@ -60,6 +63,10 @@ class SettingsService {
       doubaoApiKey: await _readSecret(prefs, _kSecDoubaoKey),
       doubaoLanguage: prefs.getString(_kDoubaoLanguage) ?? 'auto',
       enableSpeakerDiarization: prefs.getBool(_kEnableSpeakers) ?? true,
+      mimoBaseUrl:
+          prefs.getString(_kMimoBaseUrl) ?? 'https://api.xiaomimimo.com/v1',
+      mimoApiKey: await _readSecret(prefs, _kSecMimoKey),
+      mimoAsrModel: prefs.getString(_kMimoAsrModel) ?? 'mimo-v2.5-asr',
       openaiAsrBaseUrl:
           prefs.getString(_kOpenaiAsrBaseUrl) ?? 'https://api.openai.com/v1',
       openaiAsrApiKey: await _readSecret(prefs, _kSecOpenaiAsrKey),
@@ -82,6 +89,8 @@ class SettingsService {
     await prefs.setString(_kAsrProvider, settings.asrProvider.name);
     await prefs.setString(_kDoubaoLanguage, settings.doubaoLanguage);
     await prefs.setBool(_kEnableSpeakers, settings.enableSpeakerDiarization);
+    await prefs.setString(_kMimoBaseUrl, settings.mimoBaseUrl.trim());
+    await prefs.setString(_kMimoAsrModel, settings.mimoAsrModel.trim());
     await prefs.setString(_kOpenaiAsrBaseUrl, settings.openaiAsrBaseUrl.trim());
     await prefs.setString(_kOpenaiAsrModel, settings.openaiAsrModel.trim());
     await prefs.setString(_kLlmBaseUrl, settings.llmBaseUrl.trim());
@@ -91,6 +100,7 @@ class SettingsService {
     await prefs.setString(_kSyncServerUrl, settings.syncServerUrl.trim());
 
     await _writeSecret(prefs, _kSecDoubaoKey, settings.doubaoApiKey.trim());
+    await _writeSecret(prefs, _kSecMimoKey, settings.mimoApiKey.trim());
     await _writeSecret(
       prefs,
       _kSecOpenaiAsrKey,

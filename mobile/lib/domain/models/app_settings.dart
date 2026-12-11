@@ -18,8 +18,9 @@ enum TranscriptionMode {
 }
 
 enum AsrProviderType {
-  doubao('豆包录音文件识别 2.0', '中文准确度高、原生支持超长音频与双通道说话人区分'),
-  openaiCompatible('OpenAI 兼容接口', '支持 Whisper / gpt-4o-transcribe / 自定义中转站');
+  doubao('豆包 2.0', '中文强、支持超长音频与双通道说话人区分'),
+  mimo('小米 MiMo', 'mimo-v2.5-asr 极速识别，同 Key 可搭 v2.6 大模型'),
+  openaiCompatible('OpenAI 兼容', '支持 Whisper / gpt-4o-transcribe / 自定义中转站');
 
   const AsrProviderType(this.label, this.subtitle);
   final String label;
@@ -51,6 +52,9 @@ class AppSettings {
     this.doubaoApiKey = '',
     this.doubaoLanguage = 'auto',
     this.enableSpeakerDiarization = true,
+    this.mimoBaseUrl = 'https://api.xiaomimimo.com/v1',
+    this.mimoApiKey = '',
+    this.mimoAsrModel = 'mimo-v2.5-asr',
     this.openaiAsrBaseUrl = 'https://api.openai.com/v1',
     this.openaiAsrApiKey = '',
     this.openaiAsrModel = 'whisper-1',
@@ -69,6 +73,10 @@ class AppSettings {
   final String doubaoLanguage; // auto | zh | en
   final bool enableSpeakerDiarization;
 
+  final String mimoBaseUrl;
+  final String mimoApiKey;
+  final String mimoAsrModel;
+
   final String openaiAsrBaseUrl;
   final String openaiAsrApiKey;
   final String openaiAsrModel;
@@ -86,6 +94,9 @@ class AppSettings {
 
   bool get isDoubaoConfigured => doubaoApiKey.trim().isNotEmpty;
 
+  bool get isMimoConfigured =>
+      mimoBaseUrl.trim().isNotEmpty && mimoApiKey.trim().isNotEmpty;
+
   bool get isOpenAiAsrConfigured =>
       openaiAsrBaseUrl.trim().isNotEmpty && openaiAsrApiKey.trim().isNotEmpty;
 
@@ -93,6 +104,7 @@ class AppSettings {
     if (transcriptionMode == TranscriptionMode.localModel) return false;
     return switch (asrProvider) {
       AsrProviderType.doubao => isDoubaoConfigured,
+      AsrProviderType.mimo => isMimoConfigured,
       AsrProviderType.openaiCompatible => isOpenAiAsrConfigured,
     };
   }
@@ -102,10 +114,11 @@ class AppSettings {
 
   String get activeEngineShortLabel {
     if (transcriptionMode == TranscriptionMode.localModel) {
-      return '本机离线模型（待下载）';
+      return '本机模型（待开放）';
     }
     return switch (asrProvider) {
-      AsrProviderType.doubao => isDoubaoConfigured ? '豆包 2.0 就绪' : '待配豆包 Key',
+      AsrProviderType.doubao => isDoubaoConfigured ? '豆包 2.0 就绪' : '待配豆包',
+      AsrProviderType.mimo => isMimoConfigured ? 'MiMo 就绪' : '待配 MiMo',
       AsrProviderType.openaiCompatible =>
         isOpenAiAsrConfigured ? 'OpenAI 就绪' : '待配 OpenAI',
     };
@@ -117,6 +130,9 @@ class AppSettings {
     String? doubaoApiKey,
     String? doubaoLanguage,
     bool? enableSpeakerDiarization,
+    String? mimoBaseUrl,
+    String? mimoApiKey,
+    String? mimoAsrModel,
     String? openaiAsrBaseUrl,
     String? openaiAsrApiKey,
     String? openaiAsrModel,
@@ -134,6 +150,9 @@ class AppSettings {
     doubaoLanguage: doubaoLanguage ?? this.doubaoLanguage,
     enableSpeakerDiarization:
         enableSpeakerDiarization ?? this.enableSpeakerDiarization,
+    mimoBaseUrl: mimoBaseUrl ?? this.mimoBaseUrl,
+    mimoApiKey: mimoApiKey ?? this.mimoApiKey,
+    mimoAsrModel: mimoAsrModel ?? this.mimoAsrModel,
     openaiAsrBaseUrl: openaiAsrBaseUrl ?? this.openaiAsrBaseUrl,
     openaiAsrApiKey: openaiAsrApiKey ?? this.openaiAsrApiKey,
     openaiAsrModel: openaiAsrModel ?? this.openaiAsrModel,

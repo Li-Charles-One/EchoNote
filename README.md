@@ -25,11 +25,13 @@
   - **录音中一键打点**：随时记录精确毫秒重点时刻并可即时编辑备注。
 - **外部 API 与本机离线模型清晰分离（插件化 `AsrProvider`）**
   - **豆包录音文件识别 2.0（`volc.seedasr.auc`）**：原生支持中文超长音频与**双通道说话人区分校准**，WAV 16kHz 零转码直传。
+  - **小米 MiMo（`mimo-v2.5-asr` + `mimo-v2.6-flash / pro`）**：支持极速中文语音识别，并支持官方与 CN 套餐双线路一键切换、同 Key 一键复用到 AI 纪要大模型。
   - **OpenAI 兼容接口**：支持自定义 `Base URL`、`API Key` 与模型名（`whisper-1` / `gpt-4o-transcribe` / `gpt-4o-transcribe-diarize` / 任意兼容中转站）。
   - **实时「测试连接」**：设置页一键检测接口连通与鉴权状态；所有 API Key 仅通过系统加密存储保存在用户设备本地，绝不写入安装包或源码。
   - **本机离线模型独立预留**：界面与架构层面与云端 API 完全隔离，后续可零耦合按需接入 SenseVoice / Whisper 离线模型。
-- **AI 纪要、点字跳听与多格式导出**
-  - 复用任意 OpenAI 兼容大模型，内置 **会议纪要 / 核心摘要 / 访谈观点 / 口语润色** 四套模板；支持点击摘要中的 `[MM:SS]` 时间戳直跳音频。
+- **AI 纪要（前缀缓存优化）、点字跳听与多格式导出**
+  - 内置 **DeepSeek**、**小米 MiMo（Flash / Pro）** 与任意 OpenAI 兼容大模型一键预设，提供 **会议纪要 / 核心摘要 / 访谈观点 / 口语润色** 四套模板，支持点击摘要中的 `[MM:SS]` 时间戳直跳音频。
+  - **上下文前缀缓存优化**：将不可变的系统提示词与完整转写原文固定置于 `system` 消息前缀，仅在 `user` 消息中传入动态模板与打点；实测同一录音切换模板时，**DeepSeek (`prompt_cache_hit_tokens`)** 与 **小米 MiMo (`prompt_tokens_details.cached_tokens`)** 均可高比例命中缓存（MiMo 实测高达 99%），并在界面即时展示命中 Token 数。
   - 说话人全局重命名、多段音频无缝合并回放、`0.75× ~ 2.0×` 倍速、`±15s` 快进快退、微刻度进度条拖拽与打点定位。
   - 一键系统分享导出 **`WAV / M4A` 音频**、**`Markdown (.md)`**、**`TXT (.txt)`** 与 **`SRT 字幕 (.srt)`**。
 - **轻量高性能架构**
@@ -50,7 +52,7 @@
     │   ├── domain/models/    # 录音、分片、打点、转写、设置数据模型
     │   ├── data/
     │   │   ├── repositories/ # 本地 SQLite 单一数据源
-    │   │   └── services/     # 分段录音、无缝播放、WAV 拼接、豆包/OpenAI ASR、LLM、导出
+    │   │   └── services/     # 分段录音、无缝播放、WAV 拼接、豆包/MiMo/OpenAI ASR、缓存优化 LLM、导出
     │   └── ui/
     │       ├── core/         # Obsidian Island 设计 Tokens 与通用胶囊组件
     │       └── features/     # library / recording / detail / settings 四大界面
